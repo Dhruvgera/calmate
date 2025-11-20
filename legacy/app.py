@@ -1,5 +1,5 @@
 import streamlit as st 
-import google.generativeai as genai
+from openai import OpenAI
 from dotenv import load_dotenv
 import os
 from PIL import Image
@@ -10,14 +10,29 @@ import base64
 # Loading all the environment variables
 load_dotenv()
 
-# Configuring Google Gemini API
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+# Configuring OpenAI API
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# Function to get response from Google Gemini API
+# Function to get response from OpenAI API
 def get_gemini_response(prompt, image):
-    model = genai.GenerativeModel("gemini-1.5-pro")
-    response = model.generate_content([prompt, image[0]])
-    return response.text
+    response = client.chat.completions.create(
+        model="gpt-5-nano-2025-08-07",
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": f"data:{image[0]['mime_type']};base64,{base64.b64encode(image[0]['data']).decode()}"
+                        }
+                    }
+                ]
+            }
+        ]
+    )
+    return response.choices[0].message.content
 
 # Function to handle the uploaded image
 def image_image_setup(uploaded_file):
@@ -50,7 +65,7 @@ if 'response' not in st.session_state:
 
 if uploaded_file is not None:
     image = Image.open(uploaded_file)
-    st.image(image, caption="Uploaded Image.", use_column_width=True)
+    st.image(image, caption="Uploaded Image.", use_container_width=True)
 
 submit = st.button("Tell me the Total Calories!!")
 
@@ -74,7 +89,10 @@ If the diet is healthy, write a healthy quote and praise the user. If the diet i
 # When the button is clicked, process the image and generate the response
 if submit:
     image_data = image_image_setup(uploaded_file)  # Prepare image data for the API
-    st.session_state.response = get_gemini_response(prompt, image_data)  # Store the result in session state
+    
+    # Show loading animation while waiting for API response
+    with st.spinner('🔍 Analyzing your food... Please wait while AI works its magic! 🍽️'):
+        st.session_state.response = get_gemini_response(prompt, image_data)  # Store the result in session state
 
     st.header("The Response is:")
     st.write(st.session_state.response)  # Display the response

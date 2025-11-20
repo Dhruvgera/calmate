@@ -1,5 +1,5 @@
 import streamlit as st 
-import google.generativeai as genai
+from openai import OpenAI
 from dotenv import load_dotenv
 import os
 from PIL import Image
@@ -12,8 +12,8 @@ import threading
 # Load environment variables
 load_dotenv()
 
-# Configure Google Gemini API
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+# Configure OpenAI API
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # Initialize session state variables
 if "response" not in st.session_state:
@@ -28,18 +28,39 @@ if "highlighted_text" not in st.session_state:
 if "play_tts" not in st.session_state:
     st.session_state["play_tts"] = False
 
-# Function to get response from Google Gemini API
+# Function to get response from OpenAI API
 def get_gemini_response(prompt, image=None):
-    model = genai.GenerativeModel("gemini-1.5-pro")
+    messages = []
     if image:
-        response = model.generate_content([prompt, image[0]], stream=True)
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:{image[0]['mime_type']};base64,{base64.b64encode(image[0]['data']).decode()}"
+                    }
+                }
+            ]
+        })
     else:
-        response = model.generate_content([prompt], stream=True)
+        messages.append({
+            "role": "user",
+            "content": prompt
+        })
+    
+    response = client.chat.completions.create(
+        model="gpt-5-nano-2025-08-07",
+        messages=messages,
+        stream=True
+    )
     
     for chunk in response:
-        for letter in chunk.text:
-            yield letter
-            time.sleep(0.01)
+        if chunk.choices[0].delta.content:
+            for letter in chunk.choices[0].delta.content:
+                yield letter
+                time.sleep(0.01)
 
 # Function to handle uploaded images
 def image_image_setup(uploaded_file):
@@ -116,40 +137,44 @@ def main():
     # Display uploaded image
     if uploaded_file:
         image = Image.open(uploaded_file)
-        st.image(image, caption="Uploaded Image", use_column_width=True)
+        st.image(image, caption="Uploaded Image", use_container_width=True)
     
     # Submit button
     submit = st.button("Generate Recipe")
     
     if submit:
         st.session_state["response"] = ""
-        response_container = st.empty()
-
+        
         if uploaded_file:
             image_data = image_image_setup(uploaded_file)
-            response_generator = get_gemini_response(user_input, image_data)
         elif user_input:
-            response_generator = get_gemini_response(user_input)
+            image_data = None
         else:
             st.warning("Please provide either an image or a text query.")
             return
 
-        response_text = ""
-        for letter in response_generator:
-            response_text += letter
-            response_container.markdown(f"<p style='white-space: pre-wrap;'>{response_text}</p>", unsafe_allow_html=True)
-            apply_custom_style()  # Keep the gradient background
+        # Show loading spinner while connecting to API
+        with st.spinner('👨‍🍳 Your personal chef is preparing the recipe... This may take a moment!'):
+            response_generator = get_gemini_response(user_input if user_input else "", image_data)
+            
+            response_container = st.empty()
+            response_text = ""
+            
+            for letter in response_generator:
+                response_text += letter
+                response_container.markdown(f"<p style='white-space: pre-wrap;'>{response_text}</p>", unsafe_allow_html=True)
+                apply_custom_style()  # Keep the gradient background
 
-            # **SCROLLING JAVASCRIPT INJECTION**
-            st.markdown(
-                """  
-                <script>
-                var container = window.parent.document.querySelector("section[data-testid='stAppViewContainer']");
-                container.scrollTop = container.scrollHeight;
-                </script>
-                """,
-                unsafe_allow_html=True
-            )
+                # **SCROLLING JAVASCRIPT INJECTION**
+                st.markdown(
+                    """  
+                    <script>
+                    var container = window.parent.document.querySelector("section[data-testid='stAppViewContainer']");
+                    container.scrollTop = container.scrollHeight;
+                    </script>
+                    """,
+                    unsafe_allow_html=True
+                )
 
         # Store the generated response
         st.session_state["response"] = response_text

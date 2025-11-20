@@ -1,40 +1,53 @@
 import streamlit as st 
-import google.generativeai as genai
+from openai import OpenAI
 from dotenv import load_dotenv
 import os
 from PIL import Image
-from gtts import gTTS
 from io import BytesIO
 import base64
+import tempfile
 
 # Loading all the environment variables
 load_dotenv()
 
-# Configuring Google Gemini API
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+# Configuring OpenAI API
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# Function to get response from Google Gemini API
-def get_gemini_response(prompt, image):
-    model = genai.GenerativeModel("gemini-1.5-pro")
-    response = model.generate_content([prompt, image[0]])
-    return response.text
-
-# Function to handle the uploaded image
-def image_image_setup(uploaded_file):
-    if uploaded_file is not None:
-        # Reading the file into bytes
-        bytes_data = uploaded_file.getvalue()
-
-        # Formatting the image for Google Gemini Pro
-        image_parts = [
-            {
-                "mime_type": uploaded_file.type,  # Get the MIME type of the uploaded file
-                "data": bytes_data
-            }
-        ]
-        return image_parts
-    else:
-        raise FileNotFoundError("No file uploaded")
+# Function to get response from OpenAI API with vision (streaming)
+def get_gemini_response(prompt, uploaded_file):
+    # Save uploaded file to a temporary file that we can open
+    with tempfile.NamedTemporaryFile(delete=False, suffix='.png') as tmp_file:
+        tmp_file.write(uploaded_file.getvalue())
+        tmp_file_path = tmp_file.name
+    
+    try:
+        # Use OpenAI's simplified image API with streaming
+        with open(tmp_file_path, "rb") as image_file:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/png;base64,{base64.b64encode(image_file.read()).decode()}"
+                                }
+                            }
+                        ]
+                    }
+                ],
+                stream=True
+            )
+        
+        for chunk in response:
+            if chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content
+    finally:
+        # Clean up temporary file
+        os.unlink(tmp_file_path)
     
 # Creating the prompt for the app
 prompt = """
@@ -82,20 +95,37 @@ def main():
 
     if uploaded_file is not None:
         image = Image.open(uploaded_file)
-        st.image(image, caption="Uploaded Image.", use_column_width=True)
+        st.image(image, caption="Uploaded Image.", use_container_width=True)
     elif camera_file is not None:
         image = Image.open(camera_file)
-        st.image(image, caption="Captured Image.", use_column_width=True)
+        st.image(image, caption="Captured Image.", use_container_width=True)
 
     submit = st.button("Tell me the Total Calories!!")
 
     # Process the image and generate the response
     if submit and (uploaded_file or camera_file):
-        image_data = image_image_setup(uploaded_file if uploaded_file else camera_file)  # Prepare image data for the API
-        st.session_state.response = get_gemini_response(prompt, image_data)  # Store the result in session state
-
+        st.session_state.response = ""
+        
         st.header("The Response is:")
-        st.write(st.session_state.response)  # Display the response
+        
+        # Show loading animation while waiting for API response
+        with st.spinner('🔍 Analyzing your food... Please wait while AI works its magic! 🍽️'):
+            response_generator = get_gemini_response(prompt, uploaded_file if uploaded_file else camera_file)
+            
+            response_container = st.empty()
+            response_text = ""
+            
+            for chunk in response_generator:
+                response_text += chunk
+                response_container.markdown(f"<p style='white-space: pre-wrap;'>{response_text}</p>", unsafe_allow_html=True)
+        
+        # Store the complete response in session state
+        st.session_state.response = response_text
+    
+    # Display stored response if it exists and wasn't just generated
+    elif st.session_state.response:
+        st.header("The Response is:")
+        st.markdown(f"<p style='white-space: pre-wrap;'>{st.session_state.response}</p>", unsafe_allow_html=True)
 
     # Background styling with gradient and image
     page_bg_gradient_with_image = '''
@@ -148,27 +178,39 @@ def main():
 """
     st.markdown(page_bg_gradient_with_image, unsafe_allow_html=True)
 
-    # Function to generate speech from text using gTTS
+    # Function to generate speech from text using OpenAI TTS
     def text_to_speech(text):
-        tts = gTTS(text)  # Convert the given text to speech
+        response = client.audio.speech.create(
+            model="tts-1",  # or "tts-1-hd" for higher quality
+            voice="alloy",  # Options: alloy, echo, fable, onyx, nova, shimmer
+            input=text
+        )
         audio_file = BytesIO()
-        tts.write_to_fp(audio_file)  # Save the audio in an in-memory file
-        audio_file.seek(0)  # Go to the start of the file
+        # Write the audio content to BytesIO
+        for chunk in response.iter_bytes():
+            audio_file.write(chunk)
+        audio_file.seek(0)
         return audio_file
-
-    # Function to play the audio in Streamlit
-    def play_audio(audio_data):
-        audio_bytes = audio_data.read()
-        audio_b64 = base64.b64encode(audio_bytes).decode()  # Convert the audio to base64 format
-        st.audio(f"data:audio/mp3;base64,{audio_b64}", format="audio/mp3")
 
     # Only show the 'Play Nutrition Analysis as Speech' button if a response is available
     if st.session_state.response:
+        # Cache audio in session state to avoid regenerating
+        if 'audio_cached' not in st.session_state:
+            st.session_state.audio_cached = None
+            st.session_state.audio_text = None
+        
         # Add a button to generate speech
         if st.button("Play Nutrition Analysis as Speech"):
-            # Convert the output text to speech
-            audio_data = text_to_speech(st.session_state.response)
-            # Play the generated audio in the app
-            play_audio(audio_data)
+            # Only regenerate if text has changed
+            if st.session_state.audio_text != st.session_state.response:
+                with st.spinner('🎙️ Generating speech...'):
+                    st.session_state.audio_cached = text_to_speech(st.session_state.response)
+                    st.session_state.audio_text = st.session_state.response
+            # Play the cached audio
+            if st.session_state.audio_cached:
+                st.session_state.audio_cached.seek(0)  # Reset audio position
+                audio_bytes = st.session_state.audio_cached.read()
+                audio_b64 = base64.b64encode(audio_bytes).decode()
+                st.audio(f"data:audio/mp3;base64,{audio_b64}", format="audio/mp3")
 if __name__ == "__main__":
     main()

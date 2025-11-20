@@ -1,5 +1,4 @@
 python-dotenv
 streamlit
-gtts
-google-generativeai
+openai
 pillow

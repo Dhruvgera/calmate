@@ -1,5 +1,5 @@
 import streamlit as st 
-import google.generativeai as genai
+from openai import OpenAI
 from dotenv import load_dotenv
 import os
 from PIL import Image
@@ -11,8 +11,8 @@ import sqlite3
 # Loading all the environment variables
 load_dotenv()
 
-# Configuring Google Gemini API
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+# Configuring OpenAI API
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 # Database setup
 def create_database():
@@ -41,12 +41,35 @@ def store_ingredients(dish_name, ingredients):
     conn.close()
 
 def get_gemini_response(prompt, image=None):
-    model = genai.GenerativeModel("gemini-1.5-pro")
     if image:
-        response = model.generate_content([prompt, image[0]])
+        response = client.chat.completions.create(
+            model="gpt-5-nano-2025-08-07",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:{image[0]['mime_type']};base64,{base64.b64encode(image[0]['data']).decode()}"
+                            }
+                        }
+                    ]
+                }
+            ]
+        )
     else:
-        response = model.generate_content([prompt])
-    return response.text
+        response = client.chat.completions.create(
+            model="gpt-5-nano-2025-08-07",
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ]
+        )
+    return response.choices[0].message.content
 
 def image_image_setup(uploaded_file):
     if uploaded_file is not None:
@@ -128,21 +151,24 @@ def main():
 
     if uploaded_file:
         image = Image.open(uploaded_file)
-        st.image(image, caption="Uploaded Image", use_column_width=True)
+        st.image(image, caption="Uploaded Image", use_container_width=True)
 
     submit = st.button("Generate Recipe")
 
     if submit:
-        if uploaded_file:
-            image_data = image_image_setup(uploaded_file)
-            response = get_gemini_response(prompt, image_data)
-        elif user_input:
-            response = get_gemini_response(user_input)
-        else:
-            st.warning("Please provide either an image or a text query.")
-            return
+        # Show loading animation while waiting for API response
+        with st.spinner('👨‍🍳 Your personal chef is preparing the recipe... This may take a moment!'):
+            if uploaded_file:
+                image_data = image_image_setup(uploaded_file)
+                response = get_gemini_response(prompt, image_data)
+            elif user_input:
+                response = get_gemini_response(user_input)
+            else:
+                st.warning("Please provide either an image or a text query.")
+                return
 
-        st.session_state.response = response
+            st.session_state.response = response
+        
         st.header("The Response is:")
         st.write(response)
 

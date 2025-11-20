@@ -1,5 +1,5 @@
 import streamlit as st
-import google.generativeai as genai
+from openai import OpenAI
 from dotenv import load_dotenv
 import os
 from PIL import Image
@@ -10,15 +10,30 @@ import base64
 # Load environment variables
 load_dotenv()
 
-# Configure Google Gemini API
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+# Configure OpenAI API
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# Function to get response from Google Gemini API
+# Function to get response from OpenAI API
 def get_gemini_response(prompt, image):
-    model = genai.GenerativeModel("gemini-1.5-pro")
     try:
-        response = model.generate_content([prompt, image[0]])
-        return response.text
+        response = client.chat.completions.create(
+            model="gpt-5-nano-2025-08-07",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": f"data:{image[0]['mime_type']};base64,{base64.b64encode(image[0]['data']).decode()}"
+                            }
+                        }
+                    ]
+                }
+            ]
+        )
+        return response.choices[0].message.content
     except Exception as e:
         st.error(f"Error fetching response from API: {e}")
         return None
@@ -69,10 +84,10 @@ def updated_app():
     image = None
     if uploaded_file:
         image = Image.open(uploaded_file)
-        st.image(image, caption="Uploaded Image.", use_column_width=True)
+        st.image(image, caption="Uploaded Image.", use_container_width=True)
     elif camera_file:
         image = Image.open(camera_file)
-        st.image(image, caption="Captured Image.", use_column_width=True)
+        st.image(image, caption="Captured Image.", use_container_width=True)
 
     # Button to submit and analyze
     submit = st.button("Tell me the Total Calories!!")
@@ -98,7 +113,9 @@ def updated_app():
     if submit and (uploaded_file or camera_file):
         image_data = image_image_setup(uploaded_file if uploaded_file else camera_file)
         if image_data:
-            st.session_state.response = get_gemini_response(prompt, image_data)
+            # Show loading animation while waiting for API response
+            with st.spinner('🔍 Analyzing your food... Please wait while AI works its magic! 🍽️'):
+                st.session_state.response = get_gemini_response(prompt, image_data)
 
             st.header("The Response is:")
             st.write(st.session_state.response)
