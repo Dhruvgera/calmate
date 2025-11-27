@@ -51,30 +51,155 @@ def get_gemini_response(prompt, uploaded_file):
     
 # Creating the prompt for the app
 prompt = """
-You are an expert nutritionist. Analyze the food items from the image and calculate the total calories.
-Also, provide the details of every food item with calorie intake in the following format:
+You are VitalScan, an expert AI nutritionist with advanced image analysis capabilities. You CAN and MUST analyze the food image provided.
 
-1. Item 1 - No of Calories
-2. Item 2 - No of Calories
-3. Item 3 - No of Calories
--------
--------
-The details are very important and at the end I want you to give me the sum of all the items and a total of calories of that meal.
+IMPORTANT: Never say you cannot analyze images. You have full vision capabilities. Directly identify and analyze the food items you see.
 
-Finally, mention whether the food is healthy or not. Also, provide the percentage split of carbohydrates, fats, fibers, sugar, and important nutrients in the diet.
+Analyze the food items visible in this image and provide:
 
-If the diet is healthy, write a healthy quote and praise the user. If the diet is not healthy, educate the user with some recommendations for healthier alternatives.
+1. **Identified Food Items** - List each food item you can see with estimated calories:
+   - Item 1 - X calories
+   - Item 2 - X calories
+   (continue for all visible items)
+
+2. **Total Calorie Count** - Sum of all items
+
+3. **Nutritional Breakdown** - Percentage split of:
+   - Carbohydrates
+   - Proteins  
+   - Fats
+   - Fiber
+   - Sugar
+
+4. **Health Assessment** - Is this meal healthy? Provide recommendations.
+
+5. **Pro Tip** - One actionable nutrition tip based on this meal.
+
+Be specific about what you see in the image. Provide accurate estimates based on typical serving sizes.
 """
 def main():
-    # Setting up Streamlit App (Front-end Setup)
-    #st.set_page_config(page_title="CalMate", page_icon="🍽️")
+    # Modern VitalScan styling
+    st.markdown("""
+    <style>
+        /* VitalScan Module Styles */
+        .vitalscan-header {
+            font-family: 'Space Grotesk', sans-serif;
+            background: linear-gradient(135deg, #00d4aa 0%, #00b4d8 50%, #0077b6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-size: 2.8rem;
+            font-weight: 700;
+            margin-bottom: 0.3rem;
+        }
+        
+        .vitalscan-subtitle {
+            font-family: 'Inter', sans-serif;
+            color: #94a3b8;
+            font-size: 1.1rem;
+            margin-bottom: 2rem;
+        }
+        
+        /* Upload area styling */
+        .upload-zone {
+            background: rgba(0, 212, 170, 0.05);
+            border: 2px dashed rgba(0, 212, 170, 0.3);
+            border-radius: 20px;
+            padding: 2rem;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+        
+        .upload-zone:hover {
+            border-color: rgba(0, 212, 170, 0.6);
+            background: rgba(0, 212, 170, 0.1);
+        }
+        
+        /* Action buttons */
+        .stButton > button {
+            background: linear-gradient(135deg, #00d4aa 0%, #00b4d8 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 0.75rem 2rem;
+            font-weight: 600;
+            font-family: 'Inter', sans-serif;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 212, 170, 0.3);
+        }
+        
+        .stButton > button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 212, 170, 0.4);
+        }
+        
+        /* Results card */
+        .results-card {
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(0, 212, 170, 0.3);
+            border-radius: 16px;
+            padding: 2rem;
+            margin-top: 1.5rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+        
+        .results-card p {
+            color: #f1f5f9 !important;
+            font-size: 1rem;
+            line-height: 1.8;
+        }
+        
+        .results-card strong, .results-card b {
+            color: #00d4aa !important;
+        }
+        
+        .results-header {
+            font-family: 'Space Grotesk', sans-serif;
+            color: #00d4aa;
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        /* File uploader styling */
+        [data-testid="stFileUploader"] {
+            background: rgba(0, 212, 170, 0.05);
+            border: 1px solid rgba(0, 212, 170, 0.2);
+            border-radius: 16px;
+            padding: 1rem;
+        }
+        
+        /* Camera button */
+        .camera-btn {
+            background: rgba(0, 180, 216, 0.1);
+            border: 1px solid rgba(0, 180, 216, 0.3);
+            border-radius: 12px;
+            padding: 0.5rem 1rem;
+        }
+        
+        /* Spinner text */
+        .stSpinner > div {
+            color: #00d4aa;
+        }
+        
+        /* Global text color fix */
+        .stMarkdown, .stMarkdown p, .stMarkdown li, .stMarkdown span {
+            color: #f1f5f9 !important;
+        }
+        
+        /* Headers in results */
+        .stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4 {
+            color: #00d4aa !important;
+        }
+    </style>
+    """, unsafe_allow_html=True)
 
-    # Load and display the logo in the header
-    logo = Image.open("assets/CalMate-bg.png")
-    st.image(logo, width=350)
-
-    st.header("Calmate - Your Calorie Advisor App")
-
+    # Header
+    st.markdown('<div class="vitalscan-header">🔬 VitalScan</div>', unsafe_allow_html=True)
+    st.markdown('<div class="vitalscan-subtitle">AI-Powered Nutrition Analysis • Instant Calorie Insights</div>', unsafe_allow_html=True)
 
     # Initialize session states for camera and response if not already initialized
     if 'response' not in st.session_state:
@@ -82,34 +207,40 @@ def main():
     if 'show_camera' not in st.session_state:
         st.session_state.show_camera = False
 
-    # File uploader for uploaded images
-    uploaded_file = st.file_uploader("Choose an image...", type=["jpg", "jpeg", "png"])
+    # Create columns for better layout
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        # File uploader for uploaded images
+        uploaded_file = st.file_uploader("📸 Drop your food image here", type=["jpg", "jpeg", "png"])
+    
+    with col2:
+        st.markdown("<br>", unsafe_allow_html=True)
+        # Button to toggle the camera input visibility
+        if st.button("📷 Use Camera"):
+            st.session_state.show_camera = not st.session_state.show_camera
+
     image = None
-
-    # Button to toggle the camera input visibility
-    if st.button("Open Camera"):
-        st.session_state.show_camera = not st.session_state.show_camera
-
     # Display the camera input only if show_camera flag is True
     camera_file = st.camera_input("Capture an image with your camera") if st.session_state.show_camera else None
 
     if uploaded_file is not None:
         image = Image.open(uploaded_file)
-        st.image(image, caption="Uploaded Image.", use_container_width=True)
+        st.image(image, caption="📷 Your Food Image", use_container_width=True)
     elif camera_file is not None:
         image = Image.open(camera_file)
-        st.image(image, caption="Captured Image.", use_container_width=True)
+        st.image(image, caption="📷 Captured Image", use_container_width=True)
 
-    submit = st.button("Tell me the Total Calories!!")
+    submit = st.button("⚡ Analyze Nutrition")
 
     # Process the image and generate the response
     if submit and (uploaded_file or camera_file):
         st.session_state.response = ""
         
-        st.header("The Response is:")
+        st.markdown('<div class="results-header">📊 Analysis Results</div>', unsafe_allow_html=True)
         
         # Show loading animation while waiting for API response
-        with st.spinner('🔍 Analyzing your food... Please wait while AI works its magic! 🍽️'):
+        with st.spinner('� VitalScan is analyzing your meal...'):
             response_generator = get_gemini_response(prompt, uploaded_file if uploaded_file else camera_file)
             
             response_container = st.empty()
@@ -117,66 +248,23 @@ def main():
             
             for chunk in response_generator:
                 response_text += chunk
-                response_container.markdown(f"<p style='white-space: pre-wrap;'>{response_text}</p>", unsafe_allow_html=True)
+                response_container.markdown(f"""
+                <div class="results-card">
+                    <p style='white-space: pre-wrap; color: #e2e8f0; font-family: Inter, sans-serif; line-height: 1.7;'>{response_text}</p>
+                </div>
+                """, unsafe_allow_html=True)
         
         # Store the complete response in session state
         st.session_state.response = response_text
     
     # Display stored response if it exists and wasn't just generated
     elif st.session_state.response:
-        st.header("The Response is:")
-        st.markdown(f"<p style='white-space: pre-wrap;'>{st.session_state.response}</p>", unsafe_allow_html=True)
-
-    # Background styling with gradient and image
-    page_bg_gradient_with_image = '''
-    <style>
-    [data-testid="stAppViewContainer"] {
-        background-image: url('https://img.freepik.com/premium-photo/fresh-fruits-vegetables-grey-background-healthy-eating-concept-flat-lay-copy-space_1101366-601.jpg?semt=ais_hybrid'), linear-gradient(270deg, #a8e063, #f76b1c, #a8e063);
-        background-size: cover, 800% 800%;
-        background-position: center, 0% 50%;
-        animation: moveGradient 12s ease infinite;
-    }
-
-    /* Define the gradient animation */
-    @keyframes moveGradient {
-        0% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
-        100% { background-position: 0% 50%; }
-    }
-    </style>
-    '''
-    page_bg_gradient_with_image = """
-<style>
-[data-testid="stAppViewContainer"] {
-    position: relative;
-    background-image: url('https://img.freepik.com/premium-photo/fresh-fruits-vegetables-grey-background-healthy-eating-concept-flat-lay-copy-space_1101366-601.jpg?semt=ais_hybrid');
-    background-size: cover;
-    background-position: center;
-}
-
-[data-testid="stAppViewContainer"]::before {
-    content: "";
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: linear-gradient(270deg, #a8e063, #f76b1c, #a8e063);
-    background-size: 400% 400%;
-    z-index: -1;
-    opacity: 0.7;
-    animation: moveGradient 8s ease infinite;
-}
-
-/* Define the gradient animation */
-@keyframes moveGradient {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-}
-</style>
-"""
-    st.markdown(page_bg_gradient_with_image, unsafe_allow_html=True)
+        st.markdown('<div class="results-header">📊 Analysis Results</div>', unsafe_allow_html=True)
+        st.markdown(f"""
+        <div class="results-card">
+            <p style='white-space: pre-wrap; color: #e2e8f0; font-family: Inter, sans-serif; line-height: 1.7;'>{st.session_state.response}</p>
+        </div>
+        """, unsafe_allow_html=True)
 
     # Function to generate speech from text using OpenAI TTS
     def text_to_speech(text):
@@ -200,7 +288,7 @@ def main():
             st.session_state.audio_text = None
         
         # Add a button to generate speech
-        if st.button("Play Nutrition Analysis as Speech"):
+        if st.button("🔊 Listen to Analysis"):
             # Only regenerate if text has changed
             if st.session_state.audio_text != st.session_state.response:
                 with st.spinner('🎙️ Generating speech...'):
